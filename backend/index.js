@@ -1,9 +1,241 @@
 import http from 'http'
+import { pool } from './config/db.js'
+import bcrypt from 'bcrypt'
+import jwt from 'jsonwebtoken'
+
+// CORS
+const allowedOrigin = 'http://localhost:5173'
+
+//  VALIDAR TOKEN
+function verifyToken(req) {
+  const authHeader = req.headers['authorization']
+
+  if (!authHeader) return null
+
+  const token = authHeader.split(' ')[1]
+
+  try {
+    const decoded = jwt.verify(token, 'secreto_super_seguro')
+    return decoded
+  } catch (error) {
+    return null
+  }
+}
+
+// prueba DB
+pool.query('SELECT NOW()', (err, result) => {
+  if (err) {
+    console.error('Error DB', err)
+  } else {
+    console.log('DB conectada:', result.rows)
+  }
+})
 
 const server = http.createServer((req, res) => {
-  res.statusCode = 200
-  res.setHeader('Content-Type', 'text/plain')
-  res.end('Backend funcionando 🚀')
+
+  // CORS
+  res.setHeader('Access-Control-Allow-Origin', allowedOrigin)
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization')
+
+  if (req.method === 'OPTIONS') {
+    res.writeHead(200)
+    return res.end()
+  }
+
+  // ======================
+  // REGISTER
+  // ======================
+  if (req.method === 'POST' && req.url === '/register') {
+
+    let body = ''
+
+    req.on('data', chunk => {
+      body += chunk.toString()
+    })
+
+    req.on('end', async () => {
+      try {
+        const data = JSON.parse(body)
+        const { name, email, password } = data
+
+        if (!name || !email || !password) {
+          res.writeHead(400, { 'Content-Type': 'application/json' })
+          return res.end(JSON.stringify({ error: 'Faltan datos' }))
+        }
+
+        const hashedPassword = await bcrypt.hash(password, 10)
+
+        await pool.query(
+          'INSERT INTO users (name, email, password) VALUES ($1, $2, $3)',
+          [name, email, hashedPassword]
+        )
+
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ message: 'Usuario registrado' }))
+
+      } catch (error) {
+        console.error('ERROR REGISTER:', error)
+        res.writeHead(500, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ error: 'Error en el registro' }))
+      }
+    })
+
+    return
+  }
+
+  // ======================
+  // LOGIN
+  // ======================
+  if (req.method === 'POST' && req.url === '/login') {
+
+    let body = ''
+
+    req.on('data', chunk => {
+      body += chunk.toString()
+    })
+
+    req.on('end', async () => {
+      try {
+        const data = JSON.parse(body)
+        const { email, password } = data
+
+        const result = await pool.query(
+          'SELECT * FROM users WHERE email = $1',
+          [email]
+        )
+
+        const user = result.rows[0]
+
+        if (!user) {
+          res.writeHead(401, { 'Content-Type': 'application/json' })
+          return res.end(JSON.stringify({ error: 'Usuario no existe' }))
+        }
+
+        const validPassword = await bcrypt.compare(password, user.password)
+
+        if (!validPassword) {
+          res.writeHead(401, { 'Content-Type': 'application/json' })
+          return res.end(JSON.stringify({ error: 'Contraseña incorrecta' }))
+        }
+
+        const token = jwt.sign(
+          { id: user.id, email: user.email },
+          'secreto_super_seguro',
+          { expiresIn: '1h' }
+        )
+
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ token }))
+
+      } catch (error) {
+        console.error('ERROR LOGIN:', error)
+        res.writeHead(500, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ error: 'Error en login' }))
+      }
+    })
+
+    return
+  }
+
+  // ======================
+  // DASHBOARD
+  // ======================
+  if (req.method === 'GET' && req.url === '/dashboard') {
+
+    const user = verifyToken(req)
+
+    if (!user) {
+      res.writeHead(401, { 'Content-Type': 'application/json' })
+      return res.end(JSON.stringify({ error: 'No autorizado' }))
+    }
+
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({
+      message: 'Bienvenido al dashboard',
+      user
+    }))
+
+    return
+  }
+
+  // ======================
+  // CREAR GASTO
+  // ======================
+  if (req.method === 'POST' && req.url === '/gastos') {
+
+    const user = verifyToken(req)
+
+    if (!user) {
+      res.writeHead(401, { 'Content-Type': 'application/json' })
+      return res.end(JSON.stringify({ error: 'No autorizado' }))
+    }
+
+    let body = ''
+
+    req.on('data', chunk => {
+      body += chunk.toString()
+    })
+
+    req.on('end', async () => {
+      try {
+        const data = JSON.parse(body)
+        const { descripcion, monto } = data
+
+        await pool.query(
+          'INSERT INTO gastos (user_id, descripcion, monto) VALUES ($1, $2, $3)',
+          [user.id, descripcion, monto]
+        )
+
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ message: 'Gasto creado' }))
+
+      } catch (error) {
+        console.error(error)
+        res.writeHead(500, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ error: 'Error al crear gasto' }))
+      }
+    })
+
+    return
+  }
+
+  // ======================
+  // OBTENER GASTOS
+  // ======================
+  if (req.method === 'GET' && req.url === '/gastos') {
+
+    const user = verifyToken(req)
+
+    if (!user) {
+      res.writeHead(401, { 'Content-Type': 'application/json' })
+      return res.end(JSON.stringify({ error: 'No autorizado' }))
+    }
+
+    pool.query(
+      'SELECT * FROM gastos WHERE user_id = $1 ORDER BY fecha DESC',
+      [user.id],
+      (err, result) => {
+
+        if (err) {
+          console.error(err)
+          res.writeHead(500, { 'Content-Type': 'application/json' })
+          return res.end(JSON.stringify({ error: 'Error al obtener gastos' }))
+        }
+
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify(result.rows))
+      }
+    )
+
+    return
+  }
+
+  // ======================
+  // BASE
+  // ======================
+  res.writeHead(200, { 'Content-Type': 'text/plain' })
+  res.end('Backend funcionando')
 })
 
 server.listen(3000, () => {
