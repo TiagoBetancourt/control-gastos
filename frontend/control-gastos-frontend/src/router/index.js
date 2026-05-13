@@ -1,12 +1,23 @@
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHistory } from 'vue-router' 
+
 import Login from '../views/Login.vue'
 import Register from '../views/Register.vue' 
 import Dashboard from '../views/dashboard.vue'
 
+// NUEVAS VISTAS
+import Historial from '../views/historial.vue'
+import Reportes from '../views/reportes.vue'
+import Ajustes from '../views/ajustes.vue'
+
 const routes = [
   { path: '/', component: Login },
   { path: '/register', component: Register },
-  { path: '/dashboard', component: Dashboard }  
+  { path: '/dashboard', component: Dashboard },
+
+  // NUEVAS RUTAS
+  { path: '/historial', component: Historial },
+  { path: '/reportes', component: Reportes },
+  { path: '/ajustes', component: Ajustes },
 ]
 
 const router = createRouter({
