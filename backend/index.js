@@ -2,8 +2,10 @@ import http from 'http'
 import { pool } from './config/db.js'
 import bcrypt from 'bcrypt'
 import jwt from 'jsonwebtoken'
+import { gastoSchema } from './validations/gastoValidation.js'
+import { loginSchema, registerSchema } from './validations/authValidation.js'
 
-// CORS
+
 const allowedOrigin = 'http://localhost:5173'
 
 //  VALIDAR TOKEN
@@ -43,9 +45,7 @@ const server = http.createServer((req, res) => {
     return res.end()
   }
 
-  // ======================
   // REGISTER
-  // ======================
   if (req.method === 'POST' && req.url === '/register') {
 
     let body = ''
@@ -57,12 +57,18 @@ const server = http.createServer((req, res) => {
     req.on('end', async () => {
       try {
         const data = JSON.parse(body)
-        const { name, email, password } = data
 
-        if (!name || !email || !password) {
-          res.writeHead(400, { 'Content-Type': 'application/json' })
-          return res.end(JSON.stringify({ error: 'Faltan datos' }))
+        const { error } = registerSchema.validate(data)
+
+        if (error) {
+        res.writeHead(400, { 'Content-Type': 'application/json' })
+
+        return res.end(JSON.stringify({
+        error: error.details[0].message
+        }))
         }
+
+        const { name, email, password } = data
 
         const hashedPassword = await bcrypt.hash(password, 10)
 
@@ -84,9 +90,9 @@ const server = http.createServer((req, res) => {
     return
   }
 
-  // ======================
+
   // LOGIN
-  // ======================
+
   if (req.method === 'POST' && req.url === '/login') {
 
     let body = ''
@@ -98,6 +104,17 @@ const server = http.createServer((req, res) => {
     req.on('end', async () => {
       try {
         const data = JSON.parse(body)
+
+        const { error } = loginSchema.validate(data)
+
+        if (error) {
+        res.writeHead(400, { 'Content-Type': 'application/json' })
+
+        return res.end(JSON.stringify({
+        error: error.details[0].message
+        }))
+        }
+        
         const { email, password } = data
 
         const result = await pool.query(
@@ -138,9 +155,8 @@ const server = http.createServer((req, res) => {
     return
   }
 
-  // ======================
+
   // DASHBOARD
-  // ======================
   if (req.method === 'GET' && req.url === '/dashboard') {
 
     const user = verifyToken(req)
@@ -159,9 +175,8 @@ const server = http.createServer((req, res) => {
     return
   }
 
-  // ======================
+
   // CREAR GASTO
-  // ======================
   if (req.method === 'POST' && req.url === '/gastos') {
 
     const user = verifyToken(req)
@@ -180,11 +195,21 @@ const server = http.createServer((req, res) => {
     req.on('end', async () => {
       try {
         const data = JSON.parse(body)
-        const { descripcion, monto } = data
+        
+        const { error } = gastoSchema.validate(data)
 
+        if (error) {
+        res.writeHead(400, { 'Content-Type': 'application/json' })
+
+        return res.end(JSON.stringify({
+        error: error.details[0].message
+        }))
+        }
+
+        const { descripcion, monto, categoria } = data
         await pool.query(
-          'INSERT INTO gastos (user_id, descripcion, monto) VALUES ($1, $2, $3)',
-          [user.id, descripcion, monto]
+          'INSERT INTO gastos (user_id, descripcion, monto, categoria) VALUES ($1, $2, $3, $4)',
+          [user.id, descripcion, monto, categoria]
         )
 
         res.writeHead(200, { 'Content-Type': 'application/json' })
@@ -200,9 +225,7 @@ const server = http.createServer((req, res) => {
     return
   }
 
-  // ======================
   // OBTENER GASTOS
-  // ======================
   if (req.method === 'GET' && req.url === '/gastos') {
 
     const user = verifyToken(req)
@@ -231,9 +254,7 @@ const server = http.createServer((req, res) => {
     return
   }
 
-  // ======================
   // BASE
-  // ======================
   res.writeHead(200, { 'Content-Type': 'text/plain' })
   res.end('Backend funcionando')
 })
