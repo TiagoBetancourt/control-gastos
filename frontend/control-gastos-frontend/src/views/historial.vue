@@ -58,6 +58,14 @@ const getColor = (texto) => {
   return colores[hash % colores.length]
 }
 
+const esIngreso = (gasto) => gasto.tipo === 'ingreso'
+
+const getMontoFormateado = (gasto) => {
+  const signo = esIngreso(gasto) ? '+' : '-'
+  return `${signo}${formatCOP(gasto.monto)}`
+}
+
+
 onMounted(cargarGastos)
 </script>
 
@@ -119,10 +127,16 @@ onMounted(cargarGastos)
 
             <div class="item-info">
               <div class="item-nombre">{{ g.descripcion }}</div>
-              <span class="item-tag">Transacción</span>
+              <span class="item-tag"> 
+              {{ esIngreso(g) ? 'INGRESO' : 'GASTO' }}
+              </span>
             </div>
 
-            <div class="item-monto">−{{ formatCOP(g.monto) }}</div>
+            <div class="item-monto"
+            :class="{ ingreso: esIngreso(g) }"
+            >
+            {{ getMontoFormateado(g) }}
+            </div>
 
             <!-- Botón eliminar con confirmación inline -->
             <div class="item-actions">
@@ -320,7 +334,15 @@ onMounted(cargarGastos)
   letter-spacing: 0.5px;
 }
 
-.item-monto { color: #ff4d7d; font-weight: 700; white-space: nowrap; }
+.item-monto {
+  font-weight: 700;
+  white-space: nowrap;
+  color: #ff4d7d;
+}
+
+.item-monto.ingreso {
+  color: #22c55e;
+}
 
 /* Botón de papelera */
 .btn-delete {

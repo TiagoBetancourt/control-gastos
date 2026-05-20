@@ -24,6 +24,21 @@ function verifyToken(req) {
   }
 }
 
+function verifyAdmin(req) {
+
+  const user = verifyToken(req)
+
+  if (!user) {
+    return null
+  }
+
+  if (user.rol !== 'admin') {
+    return false
+  }
+
+  return user
+}
+
 // prueba DB
 pool.query('SELECT NOW()', (err, result) => {
   if (err) {
@@ -33,7 +48,7 @@ pool.query('SELECT NOW()', (err, result) => {
   }
 })
 
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
 
   // CORS
   res.setHeader('Access-Control-Allow-Origin', allowedOrigin)
@@ -137,13 +152,24 @@ const server = http.createServer((req, res) => {
         }
 
         const token = jwt.sign(
-          { id: user.id, email: user.email },
-          'secreto_super_seguro',
-          { expiresIn: '1h' }
-        )
+       {
+        id: user.id,
+        email: user.email,
+        rol: user.rol
+       },
+       'secreto_super_seguro',
+       { expiresIn: '1h' })
 
         res.writeHead(200, { 'Content-Type': 'application/json' })
-        res.end(JSON.stringify({ token }))
+        res.end(JSON.stringify({
+
+          token,
+
+        user: {
+        email: user.email,
+        rol: user.rol
+        }
+}))
 
       } catch (error) {
         console.error('ERROR LOGIN:', error)
@@ -206,10 +232,10 @@ const server = http.createServer((req, res) => {
         }))
         }
 
-        const { descripcion, monto, categoria } = data
-        await pool.query(
-          'INSERT INTO gastos (user_id, descripcion, monto, categoria) VALUES ($1, $2, $3, $4)',
-          [user.id, descripcion, monto, categoria]
+        const { descripcion, monto, categoria, tipo } = data
+        await pool.query(`INSERT INTO gastos (user_id, descripcion, monto, categoria, tipo) 
+        VALUES ($1, $2, $3, $4, $5)`,
+        [user.id, descripcion, monto, categoria, tipo]
         )
 
         res.writeHead(200, { 'Content-Type': 'application/json' })
@@ -253,6 +279,172 @@ const server = http.createServer((req, res) => {
 
     return
   }
+
+  // ADMIN - VER USUARIOS
+
+if (req.method === 'GET' && req.url === '/admin/users') {
+
+  const admin = verifyAdmin(req)
+
+  if (!admin) {
+
+    res.writeHead(403, {
+      'Content-Type': 'application/json'
+    })
+
+    return res.end(JSON.stringify({
+      error: 'No autorizado'
+    }))
+  }
+
+  try {
+
+    const result = await pool.query(`
+      SELECT id, name, email, rol
+      FROM users
+      ORDER BY id DESC
+    `)
+
+    res.writeHead(200, {
+      'Content-Type': 'application/json'
+    })
+
+    res.end(JSON.stringify(result.rows))
+
+  } catch (error) {
+
+    console.error(error)
+
+    res.writeHead(500, {
+      'Content-Type': 'application/json'
+    })
+
+    res.end(JSON.stringify({
+      error: 'Error obteniendo usuarios'
+    }))
+  }
+
+  return
+}
+
+// ADMIN - ELIMINAR USUARIO
+
+if (
+  req.method === 'DELETE' &&
+  req.url.startsWith('/admin/users/')
+) {
+
+  const admin = verifyAdmin(req)
+
+  if (!admin) {
+
+    res.writeHead(403, {
+      'Content-Type': 'application/json'
+    })
+
+    return res.end(JSON.stringify({
+      error: 'No autorizado'
+    }))
+  }
+
+  try {
+
+    const id = req.url.split('/')[3]
+
+    await pool.query(
+      'DELETE FROM users WHERE id = $1',
+      [id]
+    )
+
+    res.writeHead(200, {
+      'Content-Type': 'application/json'
+    })
+
+    res.end(JSON.stringify({
+      message: 'Usuario eliminado'
+    }))
+
+  } catch (error) {
+
+    console.error(error)
+
+    res.writeHead(500, {
+      'Content-Type': 'application/json'
+    })
+
+    res.end(JSON.stringify({
+      error: 'Error eliminando usuario'
+    }))
+  }
+
+  return
+}
+
+// ADMIN - ESTADISTICAS
+
+if (req.method === 'GET' && req.url === '/admin/stats') {
+
+  const admin = verifyAdmin(req)
+
+  if (!admin) {
+
+    res.writeHead(403, {
+      'Content-Type': 'application/json'
+    })
+
+    return res.end(JSON.stringify({
+      error: 'No autorizado'
+    }))
+  }
+
+  try {
+
+    const usuarios = await pool.query(
+      'SELECT COUNT(*) FROM users'
+    )
+
+    const gastos = await pool.query(
+      'SELECT COUNT(*) FROM gastos'
+    )
+
+    const dinero = await pool.query(`
+      SELECT COALESCE(SUM(monto), 0) AS total
+      FROM gastos
+    `)
+
+    res.writeHead(200, {
+      'Content-Type': 'application/json'
+    })
+
+    res.end(JSON.stringify({
+
+      usuarios:
+        usuarios.rows[0].count,
+
+      gastos:
+        gastos.rows[0].count,
+
+      dinero:
+        dinero.rows[0].total
+    }))
+
+  } catch (error) {
+
+    console.error(error)
+
+    res.writeHead(500, {
+      'Content-Type': 'application/json'
+    })
+
+    res.end(JSON.stringify({
+      error: 'Error estadísticas'
+    }))
+  }
+
+  return
+}
+
+
 
   // BASE
   res.writeHead(200, { 'Content-Type': 'text/plain' })

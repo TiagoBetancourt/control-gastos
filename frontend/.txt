@@ -1,0 +1,49 @@
+Para agregar nuevas funciones relacionadas con gastos dentro del dashboard, normalmente se deben
+modificar:
+Variables ( ref )
+Formulario visual
+Función que envía datos ( crearGasto() )
+Visualización de gastos
+Backend
+
+dato nuevo en la lista de gstos
+v class="db-exp-cat">
+ {{ g.categoria }} • {{ g.metodoPago }}
+</div>
+
+crearGasto()
+await api.post('/gastos', {
+descripcion: descripcion.value,
+monto: monto.value,
+categoria: categoriaSeleccionada.value,
+metodoPago: metodoPago.value
+})
+
+gregar el campo visual
+<div class="db-field">
+<label>Método de pago</label>
+<select v-model="metodoPago">
+<option>Efectivo</option>
+<option>Tarjeta</option>
+<option>Nequi</option>
+</select>
+</div>
+
+Crear la variable con ref()
+const metodoPago = ref('')
+
+
+if (monto.value < 50000) {
+  alert('El gasto mínimo permitido es de $50.000')
+  return
+}
+antes del fetch o axios en agregar gasto
+
+nueva columna
+ALTER TABLE gastos
+ADD metodo_pago VARCHAR(50);
+
+agregar fecha
+ALTER TABLE gastos
+ADD fecha TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
+

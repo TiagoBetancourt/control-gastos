@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router' 
+import Admin from '../views/Admin.vue'
 
 import Login from '../views/Login.vue'
 import Register from '../views/Register.vue' 
@@ -18,6 +19,8 @@ const routes = [
   { path: '/historial', component: Historial },
   { path: '/reportes', component: Reportes },
   { path: '/ajustes', component: Ajustes },
+
+  { path: '/admin', component: Admin },
 ]
 
 const router = createRouter({

@@ -154,8 +154,12 @@ const login = async () => {
     }
 
     // Pinia: token
-    auth.setToken(data.token)
-
+    auth.setToken(data.token) 
+    auth.setUser({ 
+    email: data.user.email,
+    rol: data.user.rol 
+    }) 
+    
     router.push('/dashboard')
 
   } catch {

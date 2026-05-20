@@ -3,12 +3,14 @@ import { onMounted, ref, computed } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import api from '../services/api'
 import sidebarImg from '../assets/tiburon.png'
+import guiaImg from '../assets/guia.png'
 
 const user = ref('')
 const gastos = ref([])
 const descripcion = ref('')
 const monto = ref('')
 const categoriaSeleccionada = ref('')
+const tipo = ref('gasto')
 
 const categorias = [
   { name: 'Comida', icon: '🍔' },
@@ -23,26 +25,40 @@ const auth = useAuthStore()
 const token = auth.token
 if (!token) window.location.href = '/'
 
-const totalGastado = computed(() =>
-  gastos.value.reduce((acc, g) => acc + Number(g.monto), 0)
+const totalIngresos = computed(() =>
+  gastos.value
+    .filter(g => g.tipo === 'ingreso')
+    .reduce((acc, g) => acc + Number(g.monto), 0)
 )
 
-const promedioGasto = computed(() =>
-  gastos.value.length ? totalGastado.value / gastos.value.length : 0
+const totalGastos = computed(() =>
+  gastos.value
+    .filter(g => g.tipo === 'gasto')
+    .reduce((acc, g) => acc + Number(g.monto), 0)
+)
+
+const balanceTotal = computed(() =>
+  totalIngresos.value - totalGastos.value
 )
 
 const userInitial = computed(() => user.value?.[0]?.toUpperCase() || '?')
 
+const userName = computed(() => {
+  const email = user.value || ''
+  const raw = email.split('@')[0]
+  return raw.charAt(0).toUpperCase() + raw.slice(1)
+})
+
 const formatCOP = (val) =>
-  Number(val).toLocaleString('es-CO', { 
-    style: 'currency', 
-    currency: 'COP', 
-    maximumFractionDigits: 0 
+  Number(val).toLocaleString('es-CO', {
+    style: 'currency',
+    currency: 'COP',
+    maximumFractionDigits: 0
   })
 
-const mesActual = new Date().toLocaleDateString('es-CO', { 
-  month: 'long', 
-  year: 'numeric' 
+const mesActual = new Date().toLocaleDateString('es-CO', {
+  month: 'long',
+  year: 'numeric'
 })
 
 const cargarGastos = async () => {
@@ -70,7 +86,8 @@ const crearGasto = async () => {
     await api.post('/gastos', {
       descripcion: descripcion.value,
       monto: monto.value,
-      categoria: categoriaSeleccionada.value
+      categoria: categoriaSeleccionada.value,
+      tipo: tipo.value
     })
 
     descripcion.value = ''
@@ -138,6 +155,21 @@ onMounted(() => {
           </svg>
           Reportes
         </div>
+
+        <div
+  v-if="auth.user?.rol === 'admin'"
+  class="db-nav-item"
+  @click="$router.push('/admin')"
+>
+  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+    <path d="M8 1L14 4V8C14 11.5 11.5 14 8 15C4.5 14 2 11.5 2 8V4L8 1Z"/>
+  </svg>
+
+  Admin
+</div>
+
+
+
         <div class="db-nav-item" @click="$router.push('/ajustes')">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
             <circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="2"/>
@@ -160,35 +192,43 @@ onMounted(() => {
 
     <main class="db-main">
       <div class="db-topbar">
-        <div>
-          <h1 class="db-page-title">Mis gastos</h1>
-          <p class="db-page-sub">Resumen del mes</p>
+        <div class="db-topbar-left">
+          <div class="db-greeting-badge"> Bienvenido de nuevo</div>
+          <h1 class="db-page-title">Hola, <span class="db-name-highlight">{{ userName }}</span></h1>
+          <p class="db-page-sub">Este es el panorama general de tus finanzas.
+  Administra tus ingresos, controla tus gastos y mantén el balance de tu dinero en un solo lugar.</p>
         </div>
         <div class="db-month-tag">{{ mesActual }}</div>
       </div>
 
       <div class="db-stats">
-        <div class="db-stat">
-          <div class="db-stat-label">Total gastado</div>
-          <div class="db-stat-val">{{ formatCOP(totalGastado) }}</div>
-          <div class="db-stat-sub">Este mes</div>
+        <div class="db-stat ingreso">
+          <div class="db-stat-label">Ingresos</div>
+          <div class="db-stat-val">{{ formatCOP(totalIngresos) }}</div>
+          <div class="db-stat-sub">Dinero recibido</div>
         </div>
-        <div class="db-stat">
-          <div class="db-stat-label">Transacciones</div>
-          <div class="db-stat-val">{{ gastos.length }}</div>
-          <div class="db-stat-sub">Registradas</div>
+        <div class="db-stat gasto">
+          <div class="db-stat-label">Gastos</div>
+          <div class="db-stat-val">{{ formatCOP(totalGastos) }}</div>
+          <div class="db-stat-sub">Dinero gastado</div>
         </div>
-        <div class="db-stat">
-          <div class="db-stat-label">Promedio</div>
-          <div class="db-stat-val">{{ formatCOP(promedioGasto) }}</div>
-          <div class="db-stat-sub">Por transacción</div>
+        <div class="db-stat balance">
+          <div class="db-stat-label">Balance</div>
+          <div class="db-stat-val">{{ formatCOP(balanceTotal) }}</div>
+          <div class="db-stat-sub">Disponible</div>
         </div>
       </div>
 
       <div class="db-content">
         <div class="db-left-col">
           <div class="db-card">
-            <div class="db-card-title">Nuevo gasto</div>
+            <div class="db-card-title">Nuevo movimiento</div>
+
+            <div class="db-type-selector">
+              <button :class="{ active: tipo === 'gasto' }" @click="tipo = 'gasto'">Gasto</button>
+              <button :class="{ active: tipo === 'ingreso' }" @click="tipo = 'ingreso'">Ingreso</button>
+            </div>
+
             <div class="db-form-row">
               <div class="db-field">
                 <label>Descripción</label>
@@ -214,7 +254,7 @@ onMounted(() => {
               </div>
             </div>
 
-            <button class="db-add-btn" @click="crearGasto">Agregar gasto</button>
+            <button class="db-add-btn" @click="crearGasto">Agregar movimiento</button>
           </div>
 
           <div class="db-card">
@@ -229,23 +269,32 @@ onMounted(() => {
                     <div class="db-exp-cat">{{ g.categoria || 'Gasto' }}</div>
                   </div>
                 </div>
-                <div class="db-exp-amt">−{{ formatCOP(g.monto) }}</div>
+                <div class="db-exp-amt" :class="{ ingreso: g.tipo === 'ingreso' }">
+                  {{ g.tipo === 'ingreso' ? '+' : '-' }}
+                  {{ formatCOP(g.monto) }}
+                </div>
               </div>
             </div>
           </div>
         </div>
 
-        <div class="db-card db-side-card">
-          <div class="db-card-title">Por categoría</div>
-          <div class="db-cat-list">
-            <div class="db-cat-item">
-              <div class="db-cat-header"><span>Alimentación</span><span>68%</span></div>
-              <div class="db-bar-track"><div class="db-bar-fill" style="width:68%"></div></div>
+        <div class="db-right-col">
+          <div class="db-card db-cat-card">
+            <div class="db-card-title">Por categoría</div>
+            <div class="db-cat-list">
+              <div class="db-cat-item">
+                <div class="db-cat-header"><span>Alimentación</span><span>68%</span></div>
+                <div class="db-bar-track"><div class="db-bar-fill" style="width:68%"></div></div>
+              </div>
+              <div class="db-cat-item">
+                <div class="db-cat-header"><span>Compras</span><span>32%</span></div>
+                <div class="db-bar-track"><div class="db-bar-fill" style="width:32%;opacity:0.5"></div></div>
+              </div>
             </div>
-            <div class="db-cat-item">
-              <div class="db-cat-header"><span>Compras</span><span>32%</span></div>
-              <div class="db-bar-track"><div class="db-bar-fill" style="width:32%;opacity:0.5"></div></div>
-            </div>
+          </div>
+
+          <div class="db-guia-card">
+            <img :src="guiaImg" alt="Guía" class="db-guia-img" />
           </div>
         </div>
       </div>
@@ -433,13 +482,43 @@ onMounted(() => {
 .db-topbar {
   display: flex;
   justify-content: space-between;
+  align-items: flex-start;
+}
+
+.db-topbar-left {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.db-greeting-badge {
+  display: inline-flex;
   align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  color: #a78bfa;
+  background: rgba(130, 90, 255, 0.12);
+  border: 1px solid rgba(130, 90, 255, 0.25);
+  border-radius: 20px;
+  padding: 4px 12px;
+  width: fit-content;
+  margin-bottom: 4px;
+  letter-spacing: 0.3px;
 }
 
 .db-page-title {
   font-size: 28px;
   font-weight: 600;
   letter-spacing: -0.4px;
+  line-height: 1.1;
+}
+
+.db-name-highlight {
+  background: linear-gradient(90deg, #a855f7, #7c3aed);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
 }
 
 .db-page-sub {
@@ -456,6 +535,8 @@ onMounted(() => {
   border-radius: 8px;
   padding: 6px 14px;
   text-transform: capitalize;
+  white-space: nowrap;
+  margin-top: 6px;
 }
 
 .db-stats {
@@ -469,6 +550,18 @@ onMounted(() => {
   border: 1px solid rgba(130, 90, 255, 0.18);
   border-radius: 12px;
   padding: 18px;
+}
+
+.db-stat.ingreso {
+  border-color: rgba(34, 197, 94, 0.3);
+}
+
+.db-stat.gasto {
+  border-color: rgba(239, 68, 68, 0.3);
+}
+
+.db-stat.balance {
+  border-color: rgba(59, 130, 246, 0.3);
 }
 
 .db-stat-label {
@@ -493,11 +586,17 @@ onMounted(() => {
 
 .db-content {
   display: grid;
-  grid-template-columns: 1fr 260px;
+  grid-template-columns: 1fr 280px;
   gap: 16px;
 }
 
 .db-left-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.db-right-col {
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -519,8 +618,24 @@ onMounted(() => {
   margin-bottom: 16px;
 }
 
-.db-side-card {
-  align-self: start;
+.db-cat-card {
+  flex-shrink: 0;
+}
+
+.db-guia-card {
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(130, 90, 255, 0.15);
+  background: #17132a;
+  height: 240px;
+  flex-shrink: 0;
+}
+
+.db-guia-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .db-form-row {
@@ -669,6 +784,10 @@ onMounted(() => {
   color: #e05c7a;
 }
 
+.db-exp-amt.ingreso {
+  color: #4ade80;
+}
+
 .db-empty {
   padding: 26px 0;
   text-align: center;
@@ -679,31 +798,56 @@ onMounted(() => {
 .db-cat-list {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .db-cat-item {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .db-cat-header {
   display: flex;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: 13px;
   color: #9585c0;
+  font-weight: 500;
 }
 
 .db-bar-track {
-  height: 4px;
+  height: 6px;
   background: rgba(130, 90, 255, 0.12);
-  border-radius: 2px;
+  border-radius: 3px;
 }
 
 .db-bar-fill {
   height: 100%;
   background: linear-gradient(90deg, #7c3aed, #a855f7);
-  border-radius: 2px;
+  border-radius: 3px;
+}
+
+.db-type-selector {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.db-type-selector button {
+  flex: 1;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(130, 90, 255, 0.2);
+  background: rgba(130, 90, 255, 0.08);
+  color: #c4a8ff;
+  cursor: pointer;
+  transition: 0.2s;
+  font-family: 'Inter', sans-serif;
+}
+
+.db-type-selector button.active {
+  background: linear-gradient(135deg, #7c3aed, #a855f7);
+  color: white;
+  border-color: transparent;
 }
 </style>
